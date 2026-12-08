@@ -1,132 +1,74 @@
-
 #!/usr/bin/env bash
-
-# ReconSuite - Simple Network Reconnaissance Toolkit
-
+# recon_all.sh - directory checker, auto ping, nmap port scan in one file
 set -uo pipefail
 
-# Colors
-GREEN='\033[0;32m'
-RED='\033[0;31m'
-CYAN='\033[0;36m'
-RESET='\033[0m'
-
-# Check dependencies
-for cmd in curl ping nmap; do
-    if ! command -v "$cmd" >/dev/null 2>&1; then
-        echo -e "${RED}[!] Missing dependency: $cmd${RESET}"
-        exit 1
-    fi
-done
-
-# Messages
-success() { echo -e "${GREEN}[+] $1${RESET}"; }
-error()   { echo -e "${RED}[-] $1${RESET}"; }
-
-# Basic target validation
-valid_target() {
-    [[ "$1" =~ ^[A-Za-z0-9.-]+$ ]] &&
-    [[ "$1" != .* && "$1" != *. && "$1" != *..* ]]
-}
-
-# Web Directory Checker
 dir_checker() {
-    local url code
+  read -rp "Enter Website URL (e.g., http://testphp.vulnweb.com): " url
+  for page in admin login images robots.txt; do
+    code=$(curl -s -o /dev/null -w "%{http_code}" "https://$url/$page")
+    if [ "$code" -eq 200 ]; then
+      echo "[FOUND]     $url/$page (Code: $code)"
+    else
+      echo "[NOT FOUND] $url/$page (Code: $code)"
+    fi
+  done
+}
 
-    read -rp "Enter website URL: " url || return
+auto_ping() {
+  while true; do
+    echo " -------------------"
+    echo " Auto Ping Tool"
+    echo " -------------------"
+    read -rp "ENTER THE IP OR DOMAIN TYPE EXIT TO QUIT: " ip
 
-    [[ "$url" =~ ^https?:// ]] || url="https://$url"
-    url="${url%/}"
+    if [[ $ip == "exit" ]]; then          # fixed: spaces + [[ ]]
+      echo "Exiting the Auto Ping Tool..."
+      break
+    fi                                    # fixed: fi now before else
+    echo "Pinging $ip..."
+    ping -c 4 "$ip"
+  done
+}
 
-    if [[ ! "$url" =~ ^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[^[:space:]]*)?$ ]]; then
-        error "Invalid URL."
-        return
+nmap_tool() {
+  while true; do
+    echo "nmap scanning initiated"
+    read -rp "Enter Target IP (type 'exit' to stop): " target
+
+    if [ "$target" == "exit" ]; then
+      echo "Nmap Tool Closed!"
+      break
     fi
 
-    echo -e "\n${CYAN}Checking common directories...${RESET}"
+    echo "1. Fast Scan (Top 100 Ports)"
+    echo "2. Service Version Scan"
+    echo "3. OS Scan"
+    read -rp "Choose option : " choice
 
-    for page in admin login images robots.txt; do
-        code=$(curl -s --connect-timeout 5 --max-time 10 \
-            -o /dev/null -w "%{http_code}" "$url/$page") || code="000"
-
-        if [[ "$code" == "200" ]]; then
-            success "$url/$page (HTTP $code)"
-        else
-            echo "[-] $page (HTTP $code)"
-        fi
-    done
-}
-
-# Auto Ping Tool
-auto_ping() {
-    local ip
-
-    while true; do
-        read -rp "Enter IP/domain (exit to quit): " ip || break
-
-        [[ "${ip,,}" == "exit" ]] && break
-
-        if ! valid_target "$ip"; then
-            error "Invalid target."
-            continue
-        fi
-
-        echo "Pinging $ip..."
-        ping -c 4 "$ip"
-    done
-}
-
-# Nmap Scanner
-nmap_tool() {
-    local target choice
-
-    while true; do
-        read -rp "Enter target IP/domain (exit to quit): " target || break
-
-        [[ "${target,,}" == "exit" ]] && break
-
-        if ! valid_target "$target"; then
-            error "Invalid target."
-            continue
-        fi
-
-        echo
-        echo "1. Fast Scan"
-        echo "2. Service Version Scan"
-        echo "3. OS Detection"
-        echo "4. Back"
-
-        read -rp "Choose option: " choice || break
-
-        case "$choice" in
-            1) nmap -F "$target" ;;
-            2) nmap -sV "$target" ;;
-            3) nmap -O "$target" ;;
-            4) break ;;
-            *) error "Invalid option." ;;
-        esac
-    done
-}
-
-# Main Menu
-while true; do
-    echo
-    echo -e "${CYAN}========= RECON SUITE =========${RESET}"
-    echo "1. Directory Checker"
-    echo "2. Auto Ping Tool"
-    echo "3. Nmap Scanner"
-    echo "4. Run All"
-    echo "5. Exit"
-    echo "==============================="
-
-    read -rp "Choose: " choice || break
-
-    case "$choice" in
-        1) dir_checker ;;
-        2) auto_ping ;;
-        3) nmap_tool ;;
-        4) dir_checker; auto_ping; nmap_tool ;;
-        5) success "Goodbye!"; exit 0 ;;
-        *) error "Choose a valid option (1-5)." ;;
+    case $choice in                       # fixed: -eq dies on non-numeric
+      1) nmap -F "$target" ;;
+      2) nmap -sV "$target" ;;
+      3) nmap -O "$target" ;;
+      *) echo "Wrong option! Enter 1, 2, 3." ;;
     esac
+  done
+}
+
+while true; do
+  echo "========= RECON SUITE ========="
+  echo "1. Directory Checker"
+  echo "2. Auto Ping Tool"
+  echo "3. Nmap Port Scan"
+  echo "4. Run all three"
+  echo "5. Exit"
+  read -rp "Choose: " m
+
+  case $m in
+    1) dir_checker ;;
+    2) auto_ping ;;
+    3) nmap_tool ;;
+    4) dir_checker; auto_ping; nmap_tool ;;
+    5) echo "Bye."; break ;;
+    *) echo "Wrong option! Enter 1-5." ;;
+  esac
 done
